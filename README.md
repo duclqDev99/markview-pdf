@@ -9,6 +9,37 @@ AI-assisted context packs / overviews.
 Inspired by [markdownutils.com/markdown-to-pdf](https://markdownutils.com/markdown-to-pdf/),
 but as a native-feeling local project viewer instead of a single paste-box web tool.
 
+## Install (macOS)
+
+Apple Silicon Mac — paste one line into **Terminal**, nothing to download by hand:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/duclqDev99/markview-pdf/main/install.sh | bash
+```
+
+This fetches the latest build, installs **MarkView PDF.app** into `/Applications`, and opens it.
+
+**Why a command instead of double-clicking a `.dmg`?** The app is not yet signed/notarized with an
+Apple Developer ID, so a *browser-downloaded* `.dmg`/`.app` gets a `com.apple.quarantine` flag and
+macOS Gatekeeper blocks it (*"app is damaged"* / *"cannot verify developer"*). `curl` never sets
+that flag, and the installer also strips it (`xattr -dr com.apple.quarantine`), so the app just runs.
+
+<details>
+<summary>Prefer to download the file manually?</summary>
+
+1. Download `MarkView-PDF-arm64.zip` from the
+   [latest release](https://github.com/duclqDev99/markview-pdf/releases/latest).
+2. Unzip and move **MarkView PDF.app** to `/Applications`.
+3. Clear the quarantine flag so Gatekeeper allows it:
+   ```bash
+   xattr -dr com.apple.quarantine "/Applications/MarkView PDF.app"
+   ```
+</details>
+
+> Only an **arm64 (Apple Silicon)** build is published so far. Intel (x64) just needs an
+> `npx electron-builder --mac --x64 zip` build uploaded to the release — the installer already
+> auto-selects the right asset from your CPU architecture (`uname -m`).
+
 ## Features (core)
 
 - **Multiple projects** → add several project folders (toolbar **Add Project…** / sidebar **+**);
@@ -96,6 +127,25 @@ adjust the controls, and **Export PDF** (⌘E). Try the included `samples/` fold
 > (or `src/preload`/`src/shared`), fully quit and re-run `npm start` — pressing ⌘R only reloads the
 > renderer and will leave the old main-process IPC handlers in place.
 
+## Packaging a release (maintainers)
+
+`package.json` builds both a `.dmg` and a `.zip` via `electron-builder`
+(`artifactName: MarkView-PDF-${arch}.${ext}`). To ship a new version:
+
+```bash
+npm run dist                                   # → dist/MarkView-PDF-arm64.dmg + .zip
+# (Intel too, if needed) npx electron-builder --mac --x64 zip
+
+gh release create v0.2.0 dist/MarkView-PDF-arm64.zip \
+  -R duclqDev99/markview-pdf \
+  --title "MarkView PDF v0.2.0" --notes "…"
+```
+
+`install.sh` pulls from `releases/latest/download/`, so the newest release automatically becomes the
+target of the install command above — no need to edit the script. Builds are currently **unsigned**
+(the curl installer + quarantine strip is what makes them run); signing/notarization is optional
+future work (see below).
+
 ## Project layout
 
 ```
@@ -153,9 +203,10 @@ node_modules/.bin/electron test/handlers-test.js       # real main.js registers 
 
 ## Known limitations / future work
 
-- **Not packaged/signed yet** — runs via `npm start`. Shipping a `.app`/`.dmg` needs
-  `electron-builder` + an Apple Developer ID for code signing & notarization (config stubbed
-  in `package.json`).
+- **Packaged but not signed/notarized** — distributed as an unsigned `.zip`/`.dmg` via the
+  [one-line installer](#install-macos), which strips the Gatekeeper quarantine flag. A proper
+  Apple Developer ID (code signing + notarization, ~$99/yr) is still pending; until then a
+  browser-downloaded build must be de-quarantined manually.
 - **No math (KaTeX) or mermaid diagrams** yet — deliberately out of the MVP; both are cheap to
   add later in the same renderer pipeline.
 - **No paginated preview polyfill** — the on-screen preview is a continuous page-width column;
