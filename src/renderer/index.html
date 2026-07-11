@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- The srcdoc preview iframe inherits this CSP, so it must also permit the document's
+         inline <style> and data:/file: images. Scripts are limited to our own bundle. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: file: https: http: blob:; font-src 'self' data:; connect-src 'self';"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MarkView PDF</title>
+    <link rel="stylesheet" href="styles/app.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="toolbar">
+        <span class="app-title">MarkView PDF</span>
+        <button id="openBtn">Add Project…</button>
+        <span class="spacer"></span>
+        <span class="file-name" id="fileName"></span>
+        <button id="aiBtn" title="Open AI Context Pack">AI Pack</button>
+        <button id="outlineBtn" title="Toggle outline" aria-pressed="true">Outline</button>
+        <button id="bookBtn" title="Export Documentation Book">Book</button>
+        <button id="exportBtn" class="primary" disabled>Export PDF</button>
+      </header>
+
+      <div class="body">
+        <aside class="sidebar">
+          <div class="sidebar-header">
+            <span>PROJECTS</span>
+            <button id="addProjectBtn" class="icon-btn" title="Add a project folder">+</button>
+          </div>
+          <div class="sidebar-search">
+            <svg class="search-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+              <path
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                d="M7 1.75a5.25 5.25 0 1 0 3.4 9.25l3.3 3.3M7 12.25A5.25 5.25 0 0 1 7 1.75z"
+              />
+            </svg>
+            <input
+              id="searchInput"
+              type="text"
+              placeholder="Search files…  (⌘F)"
+              aria-label="Search files"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-controls="searchResults"
+              aria-expanded="false"
+              spellcheck="false"
+              autocomplete="off"
+              autocapitalize="off"
+            />
+            <button id="searchClear" class="search-clear hidden" title="Clear search" aria-label="Clear search" tabindex="-1">×</button>
+            <div class="search-mode-toggle"><button id="searchModeFile" class="mode-btn active" type="button" aria-pressed="true">Files</button><button id="searchModeContent" class="mode-btn" type="button" aria-pressed="false">Content</button></div>
+          </div>
+          <div class="tree" id="tree">
+            <div class="tree-empty">Add a project folder to browse its Markdown files.</div>
+          </div>
+          <div class="search-status hidden" id="searchStatus" role="status" aria-live="polite"></div>
+          <div class="search-results hidden" id="searchResults" role="listbox" aria-label="File search results"></div>
+        </aside>
+
+        <main class="content">
+          <div class="config-bar">
+            <div class="field">
+              <label for="theme">Theme</label>
+              <select id="theme"></select>
+            </div>
+            <div class="field">
+              <label for="font">Font</label>
+              <select id="font"></select>
+            </div>
+            <div class="field">
+              <label for="fontSize">Size</label>
+              <input type="number" id="fontSize" min="9" max="28" step="1" />
+            </div>
+            <div class="field">
+              <label for="lineHeight">Spacing</label>
+              <select id="lineHeight">
+                <option value="1.3">Tight</option>
+                <option value="1.5">Snug</option>
+                <option value="1.6">Normal</option>
+                <option value="1.8">Relaxed</option>
+                <option value="2.2">Loose</option>
+              </select>
+            </div>
+            <div class="config-sep"></div>
+            <div class="field">
+              <label for="paper">Paper</label>
+              <select id="paper"></select>
+            </div>
+            <div class="field">
+              <label for="margin">Margin</label>
+              <select id="margin"></select>
+            </div>
+            <div class="config-sep"></div>
+            <div class="field">
+              <label><input type="checkbox" id="showToc" /> TOC</label>
+            </div>
+            <div class="field">
+              <label><input type="checkbox" id="showCover" /> Cover</label>
+            </div>
+            <div class="field">
+              <label><input type="checkbox" id="showPageNumbers" /> Page #</label>
+            </div>
+          </div>
+
+          <!-- preview-row: horizontal flex container holding the preview and the doc-nav panel -->
+          <div class="preview-row">
+            <div class="preview-wrap">
+              <iframe id="preview" sandbox="allow-same-origin allow-popups"></iframe>
+              <div class="placeholder" id="placeholder">
+                <h2>No file open</h2>
+                <p>Open a project folder and pick a Markdown file to see it rendered as a page, then export it to PDF.</p>
+              </div>
+            </div>
+
+            <!-- Document Navigator: heading outline, reading-progress bar, click-to-scroll -->
+            <aside class="doc-nav" id="docNav" aria-label="Document outline">
+              <div class="doc-nav-head">
+                <span>OUTLINE</span>
+                <div class="reading-progress" aria-hidden="true"><i id="readingProgressBar"></i></div>
+              </div>
+              <nav class="doc-nav-list" id="docNavList"></nav>
+            </aside>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <!-- AI Context Pack modal — opened by #aiBtn; wired in renderer.js (appended section) -->
+    <dialog id="aiModal" aria-label="AI Context Pack">
+      <div class="ai-modal-inner">
+
+        <!-- Header: tabs + close -->
+        <header class="ai-modal-header">
+          <div class="ai-tabs" role="tablist" aria-label="AI sections">
+            <button id="aiTabPack" class="ai-tab active" role="tab" aria-selected="true"  aria-controls="aiPanelPack" data-tab="pack">Pack</button>
+            <button id="aiTabAsk"  class="ai-tab"        role="tab" aria-selected="false" aria-controls="aiPanelAsk"  data-tab="ask">Ask AI</button>
+            <button id="aiTabKeys" class="ai-tab"        role="tab" aria-selected="false" aria-controls="aiPanelKeys" data-tab="keys">Keys</button>
+          </div>
+          <button id="aiClose" class="ai-close-btn" title="Close" aria-label="Close AI Pack">×</button>
+        </header>
+
+        <!-- PACK panel -->
+        <div id="aiPanelPack" class="ai-panel" data-panel="pack" role="tabpanel" aria-labelledby="aiTabPack">
+          <div id="aiPackList" class="ai-pack-list"></div>
+          <div class="ai-pack-footer">
+            <label class="ai-manifest-label">
+              <input type="checkbox" id="aiManifest"> Include manifest
+            </label>
+            <span id="aiPackTotal" class="ai-pack-total">~0 tokens</span>
+          </div>
+          <div class="ai-pack-actions">
+            <button id="aiAddFile">Add current file</button>
+            <button id="aiCopyPack">Copy</button>
+            <button id="aiSavePack">Save .md</button>
+          </div>
+        </div>
+
+        <!-- ASK AI panel -->
+        <div id="aiPanelAsk" class="ai-panel hidden" data-panel="ask" role="tabpanel" aria-labelledby="aiTabAsk">
+          <div class="ai-selects-row">
+            <select id="aiProvider" aria-label="AI provider"></select>
+            <select id="aiModel"    aria-label="AI model"></select>
+            <input id="aiModelAsk" class="ai-model-ask hidden" list="aiModelAskList"
+                   placeholder="Model (e.g. claude-sonnet-4-6)" aria-label="Claude model"
+                   autocomplete="off" spellcheck="false">
+            <datalist id="aiModelAskList"></datalist>
+          </div>
+          <div class="ai-quick-fill">
+            <button id="aiQuickSummarize">Summarize</button>
+            <button id="aiQuickHandoff">Handoff</button>
+          </div>
+          <textarea id="aiPrompt" rows="5" placeholder="Ask a question about the context pack…" spellcheck="false"></textarea>
+          <button id="aiSend" class="primary">Send</button>
+          <div class="ai-response-wrap">
+            <div id="aiResponse" class="ai-response" aria-live="polite" aria-label="AI response"></div>
+            <button id="aiCopyResponse" class="hidden">Copy response</button>
+          </div>
+        </div>
+
+        <!-- KEYS panel -->
+        <div id="aiPanelKeys" class="ai-panel hidden" data-panel="keys" role="tabpanel" aria-labelledby="aiTabKeys">
+          <p class="ai-keys-note">Keys are encrypted via your OS keychain when available, otherwise stored locally. They are never echoed back.</p>
+          <div class="ai-key-row ai-key-row-anthropic">
+            <div class="ai-key-row-top">
+              <span class="ai-key-label">Claude (Anthropic)</span>
+              <button class="ai-key-save-btn" data-provider="anthropic">Save</button>
+              <button class="ai-key-clear-btn" data-provider="anthropic">Clear</button>
+              <span class="ai-key-dot" id="aiKeyDotAnthropic" title="not set">●</span>
+            </div>
+            <input type="text" id="aiUrlAnthropic" class="ai-key-input" placeholder="https://your-gateway (or full /v1/messages URL)" autocomplete="off">
+            <input type="password" id="aiKeyAnthropic" class="ai-key-input" placeholder="sk-ant-…" autocomplete="off">
+            <input type="text" id="aiModelAnthropic" class="ai-key-input" placeholder="claude-sonnet-4-6" autocomplete="off">
+          </div>
+          <div class="ai-key-row">
+            <span class="ai-key-label">ChatGPT (OpenAI)</span>
+            <input type="password" id="aiKeyOpenai" class="ai-key-input" placeholder="sk-…" autocomplete="off">
+            <button class="ai-key-save-btn" data-provider="openai">Save</button>
+            <button class="ai-key-clear-btn" data-provider="openai">Clear</button>
+            <span class="ai-key-dot" id="aiKeyDotOpenai" title="not set">●</span>
+          </div>
+          <div class="ai-key-row">
+            <span class="ai-key-label">Gemini (Google)</span>
+            <input type="password" id="aiKeyGemini" class="ai-key-input" placeholder="AIza…" autocomplete="off">
+            <button class="ai-key-save-btn" data-provider="gemini">Save</button>
+            <button class="ai-key-clear-btn" data-provider="gemini">Clear</button>
+            <span class="ai-key-dot" id="aiKeyDotGemini" title="not set">●</span>
+          </div>
+        </div>
+
+      </div>
+    </dialog>
+
+    <!-- Documentation Book Export modal — opened by #bookBtn; wired in renderer.js (appended section) -->
+    <dialog id="bookModal" aria-label="Documentation Book Export">
+      <div class="book-modal-inner">
+
+        <!-- Header -->
+        <header class="book-modal-header">
+          <span class="book-modal-title">Documentation Book Export</span>
+          <button id="bookClose" class="ai-close-btn" title="Close" aria-label="Close Book Export">×</button>
+        </header>
+
+        <!-- Two-column: Available Files | Book Contents -->
+        <div class="book-lists-row">
+          <div class="book-col">
+            <div class="book-col-head">Available Files</div>
+            <div id="bookPicker" class="book-picker-list"></div>
+          </div>
+          <div class="book-col">
+            <div class="book-col-head">Book Contents <span class="book-col-hint">(drag to reorder)</span></div>
+            <div id="bookSelected" class="book-selected-list"></div>
+          </div>
+        </div>
+
+        <!-- Cover page fields -->
+        <div class="book-cover-section">
+          <div class="book-col-head">Cover Page</div>
+          <div class="book-cover-grid">
+            <label class="book-cover-field">
+              <span>Title</span>
+              <input id="bookCoverTitle" type="text" placeholder="Documentation Book" autocomplete="off" />
+            </label>
+            <label class="book-cover-field">
+              <span>Subtitle</span>
+              <input id="bookCoverSubtitle" type="text" placeholder="" autocomplete="off" />
+            </label>
+            <label class="book-cover-field">
+              <span>Version</span>
+              <input id="bookCoverVersion" type="text" placeholder="v1.0" autocomplete="off" />
+            </label>
+            <label class="book-cover-field">
+              <span>Author</span>
+              <input id="bookCoverAuthor" type="text" placeholder="" autocomplete="off" />
+            </label>
+            <label class="book-cover-field">
+              <span>Date</span>
+              <input id="bookCoverDate" type="text" placeholder="YYYY-MM-DD" autocomplete="off" />
+            </label>
+            <label class="book-cover-field">
+              <span>Logo</span>
+              <input id="bookCoverLogo" type="file" accept="image/*" />
+            </label>
+          </div>
+        </div>
+
+        <!-- Action buttons -->
+        <div class="book-modal-footer">
+          <button id="bookPreviewBtn">Preview</button>
+          <button id="bookExportBtn" class="primary">Export PDF…</button>
+        </div>
+
+      </div>
+    </dialog>
+
+    <script src="js/renderer.js"></script>
+  </body>
+</html>

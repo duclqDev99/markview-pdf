@@ -1,0 +1,64 @@
+/* Per-theme colour overlays applied on top of the github-markdown (light) base.
+   data-theme lives on <body>; .markdown-body is the content article and .page is the
+   paper frame. Specificity (body[data-theme] ...) intentionally beats the base rules. */
+
+/* ---------- Dark ---------- */
+body[data-theme='dark'] .page { background: #0d1117; }
+body[data-theme='dark'] .markdown-body { color: #c9d1d9; }
+body[data-theme='dark'] .markdown-body a { color: #58a6ff; }
+body[data-theme='dark'] .markdown-body h1,
+body[data-theme='dark'] .markdown-body h2 { border-bottom-color: #21262d; }
+body[data-theme='dark'] .markdown-body hr { background-color: #21262d; }
+body[data-theme='dark'] .markdown-body blockquote { color: #8b949e; border-left-color: #30363d; }
+body[data-theme='dark'] .markdown-body table th,
+body[data-theme='dark'] .markdown-body table td { border-color: #30363d; }
+body[data-theme='dark'] .markdown-body table tr { background-color: #0d1117; border-top-color: #21262d; }
+body[data-theme='dark'] .markdown-body table tr:nth-child(2n) { background-color: #161b22; }
+body[data-theme='dark'] .markdown-body code:not(.hljs),
+body[data-theme='dark'] .markdown-body tt { background-color: rgba(110, 118, 129, 0.4); color: #c9d1d9; }
+body[data-theme='dark'] .markdown-body pre { background-color: #161b22; }
+body[data-theme='dark'] .markdown-body pre > code { background: transparent; }
+body[data-theme='dark'] .cover .cover-meta,
+body[data-theme='dark'] .doc-toc { color: #8b949e; }
+
+/* ---------- Sepia ---------- */
+body[data-theme='sepia'] .page { background: #f4ecd8; }
+body[data-theme='sepia'] .markdown-body { color: #5b4636; }
+body[data-theme='sepia'] .markdown-body a { color: #1c6b48; }
+body[data-theme='sepia'] .markdown-body h1,
+body[data-theme='sepia'] .markdown-body h2 { border-bottom-color: #e0d4b8; }
+body[data-theme='sepia'] .markdown-body hr { background-color: #e0d4b8; }
+body[data-theme='sepia'] .markdown-body blockquote { color: #7a6a54; border-left-color: #d8c9a8; }
+body[data-theme='sepia'] .markdown-body pre,
+body[data-theme='sepia'] .markdown-body code:not(.hljs),
+body[data-theme='sepia'] .markdown-body tt { background-color: #ece0c8; }
+body[data-theme='sepia'] .markdown-body table th,
+body[data-theme='sepia'] .markdown-body table td { border-color: #ddcfb0; }
+body[data-theme='sepia'] .markdown-body table tr { background-color: #f4ecd8; }
+body[data-theme='sepia'] .markdown-body table tr:nth-child(2n) { background-color: #efe6cf; }
+
+/* ---------- Minimal ---------- */
+body[data-theme='minimal'] .page { background: #ffffff; }
+body[data-theme='minimal'] .markdown-body { color: #2d2d2d; }
+body[data-theme='minimal'] .markdown-body h1,
+body[data-theme='minimal'] .markdown-body h2 { border-bottom: 0; padding-bottom: 0; }
+body[data-theme='minimal'] .markdown-body a { color: #111111; text-decoration: underline; }
+body[data-theme='minimal'] .markdown-body pre,
+body[data-theme='minimal'] .markdown-body code:not(.hljs),
+body[data-theme='minimal'] .markdown-body tt { background-color: #f6f6f6; }
+body[data-theme='minimal'] .markdown-body blockquote { border-left-color: #dddddd; color: #666666; }
+
+/* ---------- Ocean ---------- */
+body[data-theme='ocean'] .page { background: #f5f9fc; }
+body[data-theme='ocean'] .markdown-body { color: #1b2b34; }
+body[data-theme='ocean'] .markdown-body a { color: #1287a8; }
+body[data-theme='ocean'] .markdown-body h1,
+body[data-theme='ocean'] .markdown-body h2 { border-bottom-color: #cfe3ee; color: #0b3a4d; }
+body[data-theme='ocean'] .markdown-body pre,
+body[data-theme='ocean'] .markdown-body code:not(.hljs),
+body[data-theme='ocean'] .markdown-body tt { background-color: #e3eef4; }
+body[data-theme='ocean'] .markdown-body blockquote { color: #3a5a66; border-left-color: #b8d6e3; }
+body[data-theme='ocean'] .markdown-body table th,
+body[data-theme='ocean'] .markdown-body table td { border-color: #cfe3ee; }
+body[data-theme='ocean'] .markdown-body table tr { background-color: #f5f9fc; }
+body[data-theme='ocean'] .markdown-body table tr:nth-child(2n) { background-color: #eaf3f8; }

@@ -1,0 +1,1352 @@
+/* Application chrome only. The rendered document lives inside an isolated <iframe>
+   and is styled entirely by the shared document stylesheets — never by this file. */
+
+:root {
+  --bg: #f5f5f7;
+  --panel: #ffffff;
+  --sidebar: #ececec;
+  --border: #d8d8dc;
+  --text: #1d1d1f;
+  --muted: #6e6e73;
+  --muted-strong: #5b5b61; /* darker muted that clears WCAG AA (4.5:1) on the sidebar bg */
+  --accent: #0a6cff;
+  --accent-soft: #e3efff;
+  --hover: #e3e3e6;
+  --toolbar-h: 52px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+/* ---------- Toolbar ---------- */
+.toolbar {
+  height: var(--toolbar-h);
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px 0 84px; /* leave room for macOS traffic lights */
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  -webkit-app-region: drag;
+}
+.toolbar .spacer {
+  flex: 1 1 auto;
+}
+.toolbar button,
+.toolbar select,
+.toolbar .file-name {
+  -webkit-app-region: no-drag;
+}
+.app-title {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--text);
+}
+.file-name {
+  color: var(--muted);
+  font-size: 12px;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button {
+  font: inherit;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  border-radius: 7px;
+  padding: 6px 12px;
+  cursor: default;
+}
+button:hover {
+  background: var(--hover);
+}
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+button.primary:hover {
+  filter: brightness(1.05);
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ---------- Body split ---------- */
+.body {
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+}
+
+.sidebar {
+  width: 260px;
+  flex: 0 0 auto;
+  background: var(--sidebar);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.sidebar-header .project-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* ---------- Sidebar search ---------- */
+.sidebar-search {
+  flex: 0 0 auto;
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin: 0 10px 6px;
+}
+.sidebar-search .search-icon {
+  position: absolute;
+  left: 8px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.sidebar-search input {
+  flex: 1 1 auto;
+  width: 100%;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 5px 24px 5px 28px;
+  outline: none;
+}
+.sidebar-search input::placeholder {
+  color: var(--muted);
+}
+.sidebar-search input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.search-clear {
+  position: absolute;
+  right: 5px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 4px;
+  cursor: default;
+}
+.search-clear:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+/* Allow the mode-toggle row to wrap below the search input. */
+.sidebar-search { flex-wrap: wrap; }
+
+/* ---------- Search mode toggle (Files / Content) ---------- */
+.search-mode-toggle {
+  display: flex;
+  flex-direction: row;
+  gap: 4px;
+  width: 100%;
+  margin-top: 5px;
+}
+.mode-btn {
+  font-size: 11px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 2px 8px;
+  border-radius: 5px;
+  cursor: default;
+}
+.mode-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.mode-btn.active {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Snippet shown under the filename in content-search results */
+.sr-snippet {
+  display: block;
+  font-size: 11px;
+  color: var(--muted-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 1px;
+}
+
+.tree {
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: 4px 0 12px;
+}
+
+/* ---------- Search results ---------- */
+/* Live status line (role=status): the "N matches" / "No files match …" message. Kept OUTSIDE
+   the listbox so the listbox owns only option rows, and announced via aria-live. */
+.search-status {
+  flex: 0 0 auto;
+  padding: 4px 14px 6px;
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--muted-strong);
+}
+.search-results {
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: 2px 0 12px;
+}
+.search-result {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 12px;
+  margin: 0 6px;
+  border-radius: 5px;
+  cursor: default;
+  white-space: nowrap;
+}
+.search-result:hover {
+  background: var(--hover);
+}
+/* Keyboard-cursor row: soft fill PLUS a left accent bar so it's distinguishable from hover and
+   readable for low-vision users (the fill alone is near-invisible on the sidebar). */
+.search-result.sel {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.search-result.active {
+  background: var(--accent);
+  color: #fff;
+}
+/* Cursor sitting on the currently-open row: keep an inner ring so the keyboard cursor stays
+   visible on top of the solid .active background (which would otherwise mask .sel). */
+.search-result.active.sel {
+  box-shadow: inset 0 0 0 2px #fff;
+}
+.search-result .icon {
+  display: inline-flex;
+  align-items: center;
+  width: 16px;
+  flex: 0 0 auto;
+  color: #5b7da6;
+}
+.search-result .icon svg {
+  display: block;
+}
+.search-result.active .icon {
+  color: #fff;
+}
+.sr-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 auto;
+  line-height: 1.25;
+}
+.sr-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sr-path {
+  font-size: 11px;
+  color: var(--muted-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.search-result.active .sr-path {
+  color: rgba(255, 255, 255, 0.8);
+}
+.sr-hit {
+  color: var(--accent);
+  font-weight: 700;
+}
+.search-result.sel .sr-hit,
+.search-result.active .sr-hit {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.tree-empty {
+  padding: 20px 14px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.node {
+  user-select: none;
+}
+.node-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  cursor: default;
+  white-space: nowrap;
+  border-radius: 5px;
+  margin: 0 6px;
+}
+.node-row:hover {
+  background: var(--hover);
+}
+.node-row.active {
+  background: var(--accent);
+  color: #fff;
+}
+.node-row .twisty {
+  width: 12px;
+  display: inline-block;
+  color: var(--muted);
+  font-size: 10px;
+  text-align: center;
+}
+.node-row.active .twisty {
+  color: #fff;
+}
+.node-row .icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  flex: 0 0 auto;
+}
+.node-row .icon svg {
+  display: block;
+}
+.icon-project svg {
+  color: #d98a2b; /* amber package — the project root */
+}
+.icon-folder svg {
+  color: #4a90d9; /* blue — subfolders */
+}
+.icon-file svg {
+  color: #5b7da6; /* steel blue — document */
+}
+.node-row.active .icon svg {
+  color: #ffffff; /* selected row: white icon on the blue highlight */
+}
+.node-row .label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.node-children.collapsed {
+  display: none;
+}
+
+/* ---------- Project sections (multi-root) ---------- */
+.icon-btn {
+  -webkit-app-region: no-drag;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  border-radius: 6px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--muted);
+  cursor: default;
+}
+.icon-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.project + .project {
+  margin-top: 2px;
+}
+.project-header {
+  font-weight: 600;
+}
+.proj-spacer {
+  flex: 1 1 auto;
+}
+.proj-close {
+  -webkit-app-region: no-drag;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  padding: 0 5px;
+  border-radius: 4px;
+  opacity: 0;
+  cursor: default;
+}
+.project:hover .proj-close {
+  opacity: 0.8;
+}
+.proj-close:hover {
+  opacity: 1;
+  background: rgba(0, 0, 0, 0.08);
+  color: var(--text);
+}
+.project-children.collapsed {
+  display: none;
+}
+
+/* ---------- Content ---------- */
+.content {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.config-bar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+.field {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.field label {
+  white-space: nowrap;
+}
+.field select,
+.field input[type='number'] {
+  font: inherit;
+  font-size: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 6px;
+  background: var(--panel);
+  color: var(--text);
+}
+.field input[type='number'] {
+  width: 58px;
+}
+.field input[type='checkbox'] {
+  margin: 0;
+}
+.config-sep {
+  width: 1px;
+  align-self: stretch;
+  background: var(--border);
+  margin: 2px 2px;
+}
+
+.preview-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0; /* prevent iframe from inflating the flex row past available space */
+  background: #9aa0a6;
+  position: relative;
+}
+#preview {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #9aa0a6;
+}
+
+.placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #f3f4f6;
+  text-align: center;
+  padding: 20px;
+}
+.placeholder h2 {
+  margin: 0;
+  font-weight: 600;
+}
+.placeholder p {
+  margin: 0;
+  opacity: 0.85;
+  max-width: 360px;
+  line-height: 1.5;
+}
+.hidden {
+  display: none !important;
+}
+
+/* ---------- Toast ---------- */
+.toast {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(30, 30, 30, 0.94);
+  color: #fff;
+  padding: 9px 16px;
+  border-radius: 8px;
+  font-size: 12px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.3);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+  z-index: 50;
+  max-width: 70vw;
+}
+.toast.show {
+  opacity: 1;
+}
+.toast a {
+  color: #6cb6ff;
+  margin-left: 8px;
+  cursor: pointer;
+  pointer-events: auto;
+  text-decoration: underline;
+}
+
+/* ---------- Preview row (preview + doc-nav side by side) ---------- */
+/* Replaces the direct flex child behaviour of .preview-wrap inside .content so the
+   doc-nav panel can sit to the right of the preview at the same row level. */
+.preview-row {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: row;
+  min-height: 0;
+}
+
+/* ---------- Document Navigator (outline panel) ---------- */
+.doc-nav {
+  width: 220px;
+  flex: 0 0 220px;
+  background: var(--panel);
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+/* Collapsible: toggled by the Outline button */
+.doc-nav.hidden {
+  display: none;
+}
+/* Small uppercase muted section header — matches .sidebar-header style */
+.doc-nav-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  padding: 10px 12px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  text-transform: uppercase;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  gap: 8px;
+}
+/* Reading-progress track: thin bar to the right of the "OUTLINE" label */
+.reading-progress {
+  flex: 1 1 auto;
+  height: 3px;
+  background: var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+}
+/* Accent fill — width% set by JS */
+#readingProgressBar {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: var(--accent);
+  border-radius: 2px;
+  transition: width 0.12s ease;
+}
+/* Scrollable heading list */
+.doc-nav-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 4px 0 12px;
+}
+/* One clickable row per heading; padding-left scales with level via inline style */
+.doc-nav-item {
+  display: block;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  padding-right: 12px;
+  /* padding-left is set per-item via inline style to indent by heading level */
+  font-size: 12px;
+  color: var(--text);
+  cursor: default;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-radius: 5px;
+  margin: 1px 6px;
+  user-select: none;
+}
+.doc-nav-item:hover {
+  background: var(--hover);
+}
+/* Active heading: accent text + left accent bar (mirrors .search-result.sel) */
+.doc-nav-item.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+/* Empty-state hint when no headings are present */
+.doc-nav-empty {
+  padding: 16px 14px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+/* Outline button: show a pressed/active visual when the panel is open */
+#outlineBtn[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ---------- AI Pack toolbar button ---------- */
+#aiBtn {
+  font-size: 12px;
+  padding: 5px 10px;
+}
+
+/* ---------- AI Context Pack modal ---------- */
+#aiModal {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0;
+  width: 560px;
+  max-height: 80vh;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+  color: var(--text);
+  background: var(--panel);
+  /* center the dialog natively */
+  margin: auto;
+}
+#aiModal::backdrop {
+  background: rgba(0, 0, 0, 0.4);
+}
+.ai-modal-inner {
+  display: flex;
+  flex-direction: column;
+  max-height: 80vh;
+}
+
+/* Tab bar */
+.ai-modal-header {
+  display: flex;
+  align-items: center;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  gap: 4px;
+  background: var(--bg);
+}
+.ai-tabs {
+  display: flex;
+  gap: 4px;
+  flex: 1 1 auto;
+}
+.ai-tab {
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 6px;
+  padding: 4px 12px;
+  cursor: default;
+}
+.ai-tab:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.ai-tab.active {
+  background: var(--panel);
+  border-color: var(--border);
+  color: var(--accent);
+}
+.ai-close-btn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 5px;
+  flex: 0 0 auto;
+  cursor: default;
+}
+.ai-close-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+/* Panels: each tab owns one panel; .hidden hides them */
+.ai-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  overflow-y: auto;
+  max-height: calc(80vh - 50px);
+}
+.ai-panel.hidden {
+  display: none !important;
+}
+
+/* ---------- PACK panel ---------- */
+.ai-pack-list {
+  min-height: 60px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ai-pack-empty {
+  padding: 18px 10px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+  line-height: 1.5;
+}
+.ai-pack-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg);
+  cursor: grab;
+  user-select: none;
+}
+.ai-pack-row:hover {
+  border-color: var(--accent);
+}
+.ai-pack-row.drag-over {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.ai-pack-grip {
+  color: var(--muted);
+  font-size: 12px;
+  cursor: grab;
+  flex: 0 0 auto;
+}
+.ai-pack-row-name {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+/* Token count chip — small badge next to the filename */
+.ai-token-chip {
+  font-size: 10px;
+  color: var(--muted-strong);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 6px;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+.ai-pack-remove {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 3px;
+  border-radius: 4px;
+  cursor: default;
+  flex: 0 0 auto;
+}
+.ai-pack-remove:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.ai-pack-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.ai-manifest-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: default;
+  user-select: none;
+}
+.ai-pack-total {
+  font-weight: 600;
+  color: var(--text);
+}
+.ai-pack-actions {
+  display: flex;
+  gap: 8px;
+}
+.ai-pack-actions button {
+  font-size: 12px;
+  padding: 5px 12px;
+}
+
+/* ---------- ASK AI panel ---------- */
+.ai-selects-row {
+  display: flex;
+  gap: 8px;
+}
+.ai-selects-row select {
+  flex: 1 1 auto;
+  font: inherit;
+  font-size: 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 5px 8px;
+  background: var(--bg);
+  color: var(--text);
+}
+.ai-quick-fill {
+  display: flex;
+  gap: 6px;
+}
+.ai-quick-fill button {
+  font-size: 11px;
+  padding: 4px 10px;
+  border-radius: 6px;
+}
+#aiPrompt {
+  width: 100%;
+  font: inherit;
+  font-size: 13px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 8px 10px;
+  background: var(--bg);
+  color: var(--text);
+  resize: vertical;
+  min-height: 80px;
+}
+#aiPrompt:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+#aiSend {
+  align-self: flex-start;
+  font-size: 13px;
+}
+.ai-response-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ai-response {
+  min-height: 60px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text);
+  background: var(--bg);
+}
+#aiCopyResponse {
+  align-self: flex-start;
+  font-size: 11px;
+  padding: 4px 10px;
+}
+
+/* ---------- KEYS panel ---------- */
+.ai-keys-note {
+  margin: 0 0 4px;
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.ai-key-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.ai-key-row:last-child {
+  border-bottom: 0;
+}
+.ai-key-label {
+  font-size: 12px;
+  font-weight: 600;
+  width: 150px;
+  flex: 0 0 150px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ai-key-input {
+  flex: 1 1 auto;
+  font: inherit;
+  font-size: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 8px;
+  background: var(--bg);
+  color: var(--text);
+  min-width: 0;
+}
+.ai-key-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.ai-key-save-btn,
+.ai-key-clear-btn {
+  font-size: 11px;
+  padding: 4px 10px;
+  flex: 0 0 auto;
+  border-radius: 6px;
+}
+/* Status dot: green when saved, grey when not set */
+.ai-key-dot {
+  font-size: 14px;
+  flex: 0 0 auto;
+  color: var(--border);    /* default: grey (not set) */
+  transition: color 0.15s;
+}
+.ai-key-dot.ai-key-dot-saved {
+  color: #34c759;           /* green: key is stored */
+}
+.ai-key-dot.ai-key-dot-unset {
+  color: var(--border);
+}
+
+/* Anthropic Keys row: three stacked inputs (URL, Token, Model) under a top header row */
+.ai-key-row-anthropic {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.ai-key-row-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* Override the fixed width on the label inside the top row so it fills naturally */
+.ai-key-row-top .ai-key-label {
+  width: auto;
+  flex: 1 1 auto;
+}
+
+/* Model note in Ask-AI panel: replaces the model <select> when Anthropic is chosen */
+/* Editable Claude model combobox in the Ask AI tab (Claude uses free-text + datalist
+   suggestions because custom gateways accept arbitrary model names). */
+.ai-model-ask {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: inherit;
+  font-size: 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 5px 8px;
+  background: var(--bg);
+  color: var(--text);
+}
+.ai-model-ask:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+/* ---------- Book Export toolbar button ---------- */
+#bookBtn {
+  font-size: 12px;
+  padding: 5px 10px;
+}
+
+/* ---------- Book Export modal ---------- */
+#bookModal {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0;
+  width: 680px;
+  max-width: 92vw;
+  max-height: 90vh;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+  color: var(--text);
+  background: var(--panel);
+  margin: auto;
+}
+#bookModal::backdrop {
+  background: rgba(0, 0, 0, 0.4);
+}
+.book-modal-inner {
+  display: flex;
+  flex-direction: column;
+  max-height: 90vh;
+  overflow: hidden;
+}
+.book-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  flex: 0 0 auto;
+}
+.book-modal-title {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+/* Two-column row: Available Files | Book Contents */
+.book-lists-row {
+  display: flex;
+  flex: 0 0 auto;
+  height: 210px;
+  border-bottom: 1px solid var(--border);
+  overflow: hidden;
+}
+.book-col {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 50%;
+  min-width: 0;
+  overflow: hidden;
+}
+.book-col + .book-col {
+  border-left: 1px solid var(--border);
+}
+/* Shared section header — matches .sidebar-header / .doc-nav-head style */
+.book-col-head {
+  padding: 7px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  text-transform: uppercase;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.book-col-hint {
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+/* Scrollable available-files picker */
+.book-picker-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+.book-picker-group-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 6px 12px 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.book-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 12px;
+  margin: 0 4px;
+  border-radius: 5px;
+  user-select: none;
+}
+.book-picker-row:hover {
+  background: var(--hover);
+}
+.book-picker-row.in-book {
+  opacity: 0.4;
+}
+.book-picker-row-name {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.book-picker-add-btn {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 5px;
+  flex: 0 0 auto;
+}
+
+/* Scrollable selected / ordered list */
+.book-selected-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 4px;
+}
+.book-selected-empty {
+  padding: 16px 12px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+  line-height: 1.5;
+}
+/* Draggable row — mirrors .ai-pack-row */
+.book-selected-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  margin-bottom: 3px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  cursor: grab;
+  user-select: none;
+}
+.book-selected-row:hover {
+  border-color: var(--accent);
+}
+.book-selected-row.drag-over {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.book-row-grip {
+  color: var(--muted);
+  font-size: 12px;
+  cursor: grab;
+  flex: 0 0 auto;
+}
+.book-row-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+.book-row-name {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.book-row-ctx {
+  font-size: 10px;
+  color: var(--muted-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.book-row-remove {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 3px;
+  border-radius: 4px;
+  cursor: default;
+  flex: 0 0 auto;
+}
+.book-row-remove:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+
+/* Cover fields grid */
+.book-cover-section {
+  border-bottom: 1px solid var(--border);
+  flex: 0 0 auto;
+}
+.book-cover-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px 12px;
+  padding: 10px 14px;
+}
+.book-cover-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+  cursor: default;
+}
+.book-cover-field input[type='text'] {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 8px;
+  background: var(--bg);
+  color: var(--text);
+  width: 100%;
+}
+.book-cover-field input[type='text']:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.book-cover-field input[type='file'] {
+  font: inherit;
+  font-size: 11px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 3px 6px;
+  background: var(--bg);
+  color: var(--text);
+  width: 100%;
+  cursor: default;
+}
+
+/* Footer: Preview + Export buttons */
+.book-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  flex: 0 0 auto;
+  background: var(--bg);
+}
+.book-modal-footer button {
+  font-size: 13px;
+}
+
+/* ---------- Overview button (project header) + floating popover ---------- */
+/* Styled independently of .proj-close to avoid class-name collision with tests
+   that query '.proj-close' to find the × remove button. */
+.proj-overview {
+  -webkit-app-region: no-drag;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  padding: 0 5px;
+  border-radius: 4px;
+  opacity: 0;
+  cursor: default;
+}
+.project:hover .proj-overview {
+  opacity: 0.8;
+}
+.proj-overview:hover {
+  opacity: 1 !important;
+  background: rgba(0, 0, 0, 0.08);
+  color: var(--text);
+}
+
+/* Popover menu: positioned fixed by JS so it can escape the tree's overflow:auto. */
+.proj-overview-menu {
+  position: fixed;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.2);
+  z-index: 500;
+  min-width: 168px;
+  overflow: hidden;
+  padding: 4px 0;
+}
+
+/* F23: make opacity:0 buttons visible and highlighted on keyboard focus so
+   keyboard users can discover them without relying on hover. */
+.proj-overview:focus-visible,
+.proj-close:focus-visible {
+  opacity: 1 !important;
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Each choice button inside the popover */
+.proj-overview-choice {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font-size: 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  padding: 7px 14px;
+  cursor: default;
+}
+.proj-overview-choice:hover {
+  background: var(--hover);
+}
