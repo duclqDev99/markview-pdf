@@ -20,6 +20,37 @@ const IGNORE_DIRS = new Set([
 
 const MAX_DEPTH = 12;
 
+// chokidar hands us stats for most entries it walks; fall back to an lstat only for the
+// few it doesn't, so a directory whose name contains a dot ('v0.8.44') is never mistaken
+// for a file.
+function isFilePath(p, stats) {
+  if (stats) return stats.isFile();
+  try {
+    return fs.lstatSync(p).isFile();
+  } catch (_) {
+    return false; // vanished mid-scan — let chokidar deal with it
+  }
+}
+
+// Predicate for chokidar's `ignored` option, extracted here so it can be tested without
+// booting Electron. Returns true for paths the watcher should skip.
+function makeWatchIgnored(root) {
+  return (p, stats) => {
+    if (p === root) return false;
+    const rel = path.relative(root, p);
+    if (!rel || rel.startsWith('..')) return false;
+    if (rel.split(path.sep).some((seg) => seg.startsWith('.') || IGNORE_DIRS.has(seg))) return true;
+    // chokidar v4 has no fsevents backend, so every watched FILE costs one descriptor.
+    // The tree only ever lists markdown, so watching anything else buys nothing — and a
+    // large generated directory (an AST cache, a build output not in IGNORE_DIRS) would
+    // otherwise walk the process into RLIMIT_NOFILE. Once there, Chromium can no longer
+    // start the sandboxed offscreen window used for PDF export and loadFile() fails with
+    // ERR_FAILED (-2). Directories stay watched so new markdown is still noticed.
+    if (isFilePath(p, stats)) return !MD_EXTS.has(path.extname(p).toLowerCase());
+    return false;
+  };
+}
+
 // Returns a sorted tree of { name, path, type:'dir', children } | { name, path, type:'file' }.
 // Empty directories (no markdown descendants) are pruned. Subdirectories are scanned
 // concurrently — ~3x faster than sequential awaits on wide trees (readdir calls share
@@ -57,4 +88,4 @@ async function buildTree(dir, depth = 0) {
   return [...dirs, ...files];
 }
 
-module.exports = { MD_EXTS, IGNORE_DIRS, MAX_DEPTH, buildTree };
+module.exports = { MD_EXTS, IGNORE_DIRS, MAX_DEPTH, makeWatchIgnored, buildTree };

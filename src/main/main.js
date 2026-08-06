@@ -7,7 +7,7 @@ const path = require('path');
 const crypto = require('crypto');
 const chokidar = require('chokidar');
 const { buildDocumentHtml } = require('../shared/buildDocument');
-const { MD_EXTS, IGNORE_DIRS, MAX_DEPTH, buildTree } = require('../shared/fileTree');
+const { MD_EXTS, MAX_DEPTH, makeWatchIgnored, buildTree } = require('../shared/fileTree');
 const { computeOutlineItems, injectOutline } = require('../shared/pdfOutline');
 
 // AI integration — added after initial implementation. safeStorage handles encrypted key
@@ -92,13 +92,9 @@ function startWatch(root) {
     depth: MAX_DEPTH,
     // Ignore matcher is relative to this root, so a project folder whose own name starts
     // with '.' (or matches IGNORE_DIRS) is still watched — only segments BELOW the root
-    // are filtered.
-    ignored: (p) => {
-      if (p === root) return false;
-      const rel = path.relative(root, p);
-      if (!rel || rel.startsWith('..')) return false;
-      return rel.split(path.sep).some((seg) => seg.startsWith('.') || IGNORE_DIRS.has(seg));
-    },
+    // are filtered. It also skips non-markdown files, which keeps the watcher's file
+    // descriptor use proportional to the docs in a project rather than its total size.
+    ignored: makeWatchIgnored(root),
   });
   w.on('add', notifyTree)
     .on('addDir', notifyTree)
