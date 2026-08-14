@@ -46,6 +46,42 @@ body {
   }
 }
 
+/* Wide content must FIT the text column, never scroll inside it.
+   github-markdown-css is written for the web, where anything wider than the column
+   becomes a horizontal scroll region: `pre { overflow: auto }` with
+   `pre > code { white-space: pre }`, and `table { display: block; width: max-content;
+   overflow: auto }`. A page cannot be scrolled, so Chromium clipped everything past the
+   right edge and painted the scrollbar into the PDF. Wrap the content instead.
+   These rules are deliberately NOT inside @media print: the on-screen `.page` is the
+   same paper box, and preview and export must stay identical. */
+.markdown-body pre,
+.markdown-body .highlight pre {
+  overflow: visible;
+  white-space: pre-wrap; /* keep the block's own indentation, wrap the rest */
+  overflow-wrap: anywhere; /* long URLs / minified lines have no wrap opportunity */
+}
+.markdown-body pre > code,
+.markdown-body pre code,
+.markdown-body pre tt {
+  white-space: inherit;
+  overflow-wrap: inherit;
+  word-break: normal;
+}
+
+/* An auto-width table shrinks to fit the column (wrapping cell text) while a table that
+   already fits keeps its natural width — unlike `width: max-content`, whose anonymous
+   table box ignored the block's max-width and overflowed. */
+.markdown-body table {
+  display: table;
+  width: auto;
+  max-width: 100%;
+  overflow: visible;
+}
+.markdown-body table th,
+.markdown-body table td {
+  overflow-wrap: anywhere;
+}
+
 /* Avoid splitting atomic blocks across pages. */
 .markdown-body pre,
 .markdown-body table,
