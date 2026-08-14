@@ -8,6 +8,8 @@ const api = window.api;
 const OPTS_KEY = 'markview.opts';
 const PROJECTS_KEY = 'markview.projects';
 const LEGACY_ROOT_KEY = 'markview.lastRoot';
+const COLLAPSED_KEY = 'markview.collapsed';
+const MARKS_KEY = 'markview.marks';
 
 const els = {
   openBtn: document.getElementById('openBtn'),
@@ -34,6 +36,12 @@ const els = {
   // content-search mode toggle buttons
   searchModeFile: document.getElementById('searchModeFile'),
   searchModeContent: document.getElementById('searchModeContent'),
+  // collapse-all toggle + marked-files section
+  collapseAllBtn: document.getElementById('collapseAllBtn'),
+  marks: document.getElementById('marks'),
+  marksList: document.getElementById('marksList'),
+  marksCount: document.getElementById('marksCount'),
+  markBtn: document.getElementById('markBtn'),
   // document navigator panel
   docNav: document.getElementById('docNav'),
   docNavList: document.getElementById('docNavList'),
@@ -56,6 +64,13 @@ const state = {
   docNavVisible: localStorage.getItem('markview.outline') !== 'false',
   // F7+F11+F12: last book payload used for preview ({files, cover}), or null when in single-doc mode.
   bookPreview: null,
+  // Paths of collapsed project/folder rows. The single source of truth for the tree's
+  // expand state (it used to be re-derived from the DOM), persisted to COLLAPSED_KEY.
+  collapsed: new Set(api.treeState.parseCollapsed(localStorage.getItem(COLLAPSED_KEY))),
+  // Marked files + where reading stopped in each, persisted to MARKS_KEY. See shared/marks.js.
+  marks: api.marks.parse(localStorage.getItem(MARKS_KEY)),
+  // Reading position to apply on the next preview load, set when opening a marked file.
+  pendingRestore: null,
 };
 
 const SEARCH_LIMIT = 100; // cap the rendered suggestion list; surfaced as "showing N of M"
@@ -76,6 +91,17 @@ const SVG_FILE =
   '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">' +
   '<path fill="currentColor" d="M3.75 1h5.04c.2 0 .39.08.53.22l3.21 3.21c.14.14.22.33.22.53v9.29c0 .41-.34.75-.75.75H3.75a.75.75 0 0 1-.75-.75V1.75c0-.41.34-.75.75-.75z"/>' +
   '<path fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.1" d="M9 1.3v3.2c0 .28.22.5.5.5h3.2"/></svg>';
+
+// Two stacked chevrons: pointing inward = collapse everything, outward = expand everything.
+// The sidebar button swaps between them so its icon always shows what the next press does.
+const SVG_COLLAPSE_ALL =
+  '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">' +
+  '<path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" ' +
+  'stroke-linejoin="round" d="M4 6.5 8 2.5l4 4M4 13.5 8 9.5l4 4"/></svg>';
+const SVG_EXPAND_ALL =
+  '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">' +
+  '<path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" ' +
+  'stroke-linejoin="round" d="M4 2.5 8 6.5l4-4M4 9.5 8 13.5l4-4"/></svg>';
 
 // ---------- Options UI ----------
 
@@ -208,7 +234,7 @@ function rerenderCurrent() {
 
 // ---------- File tree ----------
 
-function makeNode(node, depth, collapsedSet) {
+function makeNode(node, depth) {
   const wrap = document.createElement('div');
   wrap.className = 'node';
 
@@ -232,35 +258,74 @@ function makeNode(node, depth, collapsedSet) {
   wrap.appendChild(row);
 
   if (node.type === 'dir') {
-    twisty.textContent = '▾';
     icon.classList.add('icon-folder');
     icon.innerHTML = SVG_FOLDER;
     const children = document.createElement('div');
     children.className = 'node-children';
-    for (const child of node.children) children.appendChild(makeNode(child, depth + 1, collapsedSet));
+    for (const child of node.children) children.appendChild(makeNode(child, depth + 1));
     wrap.appendChild(children);
-    if (collapsedSet && collapsedSet.has(node.path)) {
-      children.classList.add('collapsed');
-      twisty.textContent = '▸';
-    }
+    applyCollapsed(node.path, children, twisty);
     // Use mousedown (not click): when the preview iframe holds focus, the first click on
     // the sidebar is swallowed to move focus out of the iframe, so a plain click handler
     // would need two clicks. mousedown fires before that focus transition.
     row.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return;
-      const collapsed = children.classList.toggle('collapsed');
-      twisty.textContent = collapsed ? '▸' : '▾';
+      setCollapsed(node.path, !state.collapsed.has(node.path));
+      applyCollapsed(node.path, children, twisty);
     });
   } else {
     twisty.textContent = '';
     icon.classList.add('icon-file');
     icon.innerHTML = SVG_FILE;
+    row.appendChild(makeStarButton(node));
     row.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return; // left button only
       openFile(node.path);
     });
   }
   return wrap;
+}
+
+// Reflect state.collapsed for one row onto its DOM (container visibility + twisty glyph).
+function applyCollapsed(path, children, twisty) {
+  const collapsed = state.collapsed.has(path);
+  children.classList.toggle('collapsed', collapsed);
+  twisty.textContent = collapsed ? '▸' : '▾';
+}
+
+// Record a row's collapsed/expanded state and persist it. The tree is re-rendered from this
+// Set (never from the DOM), so a re-render cannot lose the user's expand state.
+function setCollapsed(path, collapsed) {
+  if (collapsed) state.collapsed.add(path);
+  else state.collapsed.delete(path);
+  saveCollapsed();
+  updateCollapseAllBtn();
+}
+
+function saveCollapsed() {
+  localStorage.setItem(COLLAPSED_KEY, api.treeState.serializeCollapsed(Array.from(state.collapsed)));
+}
+
+// The star that marks a file for later. Lives on the file row; stops propagation so
+// starring never doubles as opening.
+function makeStarButton(node) {
+  const btn = document.createElement('button');
+  btn.className = 'mark-btn';
+  btn.textContent = '★';
+  btn.tabIndex = -1;
+  setStarState(btn, api.marks.isMarked(state.marks, node.path));
+  btn.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    toggleMarkFor(node.path, node.name);
+  });
+  return btn;
+}
+
+function setStarState(btn, marked) {
+  btn.setAttribute('aria-pressed', marked ? 'true' : 'false');
+  btn.classList.toggle('marked', marked);
+  btn.title = marked ? 'Remove this mark' : 'Mark this file to resume reading later';
 }
 
 function span(cls, text) {
@@ -279,7 +344,7 @@ function emptyHint(text, indent) {
 }
 
 // A collapsible top-level project section: header (name + remove ×) plus its file tree.
-function makeProjectSection(project, collapsedSet) {
+function makeProjectSection(project) {
   const wrap = document.createElement('div');
   wrap.className = 'project';
 
@@ -306,21 +371,18 @@ function makeProjectSection(project, collapsedSet) {
   const children = document.createElement('div');
   children.className = 'project-children';
   if (project.tree && project.tree.length) {
-    for (const node of project.tree) children.appendChild(makeNode(node, 1, collapsedSet));
+    for (const node of project.tree) children.appendChild(makeNode(node, 1));
   } else {
     children.appendChild(emptyHint('No Markdown files.', '28px'));
   }
   wrap.appendChild(children);
 
-  if (collapsedSet && collapsedSet.has(project.root)) {
-    children.classList.add('collapsed');
-    twisty.textContent = '▸';
-  }
+  applyCollapsed(project.root, children, twisty);
 
   header.addEventListener('mousedown', (e) => {
     if (e.button !== 0 || e.target === close) return;
-    const collapsed = children.classList.toggle('collapsed');
-    twisty.textContent = collapsed ? '▸' : '▾';
+    setCollapsed(project.root, !state.collapsed.has(project.root));
+    applyCollapsed(project.root, children, twisty);
   });
   close.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
@@ -331,36 +393,206 @@ function makeProjectSection(project, collapsedSet) {
   return wrap;
 }
 
-function renderProjects(collapsedSet) {
+function renderProjects() {
   els.tree.innerHTML = '';
+  updateCollapseAllBtn();
   if (!state.projects.length) {
     els.tree.appendChild(emptyHint('Add a project folder (+) to browse its Markdown files.'));
     return;
   }
-  for (const p of state.projects) els.tree.appendChild(makeProjectSection(p, collapsedSet));
+  for (const p of state.projects) els.tree.appendChild(makeProjectSection(p));
   highlightActive();
 }
 
-// Snapshot which project/dir rows are collapsed (by the data-path of the row above each
-// collapsed container) so a re-render can restore the user's expand state and scroll.
-function captureCollapsed() {
-  const set = new Set();
-  els.tree.querySelectorAll('.node-children.collapsed, .project-children.collapsed').forEach((c) => {
-    const row = c.previousElementSibling;
-    if (row && row.dataset && row.dataset.path) set.add(row.dataset.path);
-  });
-  return set;
-}
-
+// Re-render from state.collapsed (the authoritative expand state) while keeping the scroll
+// position, so a tree refresh never moves the sidebar under the user.
 function rerenderProjectsPreserving() {
-  const collapsed = captureCollapsed();
   // While a search is active the tree is display:none and reports scrollTop 0, so fall back to
   // the position stashed when it was hidden (showResults). showTree re-applies it on un-hide.
   const hidden = els.tree.classList.contains('hidden');
   const scrollTop = hidden ? state.search.treeScroll || 0 : els.tree.scrollTop;
-  renderProjects(collapsed);
+  renderProjects();
   if (hidden) state.search.treeScroll = scrollTop;
   else els.tree.scrollTop = scrollTop;
+}
+
+// ---------- Collapse all / expand all ----------
+
+function collapseAll() {
+  state.collapsed = new Set(api.treeState.collapsiblePaths(state.projects));
+  saveCollapsed();
+  rerenderProjectsPreserving();
+}
+
+function expandAll() {
+  state.collapsed = new Set();
+  saveCollapsed();
+  rerenderProjectsPreserving();
+}
+
+// One button, two directions: while anything is open it collapses; once everything is
+// collapsed it expands again. aria-pressed doubles as the "fully collapsed" flag.
+function toggleCollapseAll() {
+  if (api.treeState.isAllCollapsed(state.projects, Array.from(state.collapsed))) expandAll();
+  else collapseAll();
+}
+
+function updateCollapseAllBtn() {
+  if (!els.collapseAllBtn) return;
+  const all = api.treeState.isAllCollapsed(state.projects, Array.from(state.collapsed));
+  els.collapseAllBtn.setAttribute('aria-pressed', all ? 'true' : 'false');
+  els.collapseAllBtn.innerHTML = all ? SVG_EXPAND_ALL : SVG_COLLAPSE_ALL;
+  const label = all ? 'Expand all folders' : 'Collapse all folders';
+  els.collapseAllBtn.title = label;
+  els.collapseAllBtn.setAttribute('aria-label', label);
+}
+
+// ---------- Marked files (reading bookmarks) ----------
+
+function saveMarks() {
+  localStorage.setItem(MARKS_KEY, api.marks.serialize(state.marks));
+}
+
+// The project a file belongs to, so a mark can be dropped with its project.
+function projectRootFor(filePath) {
+  const owner = state.projects.find((p) => isUnder(filePath, p.root));
+  return owner ? owner.root : '';
+}
+
+// Star or unstar a file, then refresh everything that shows mark state.
+function toggleMarkFor(filePath, name) {
+  state.marks = api.marks.toggle(
+    state.marks,
+    { path: filePath, name: name, root: projectRootFor(filePath) },
+    Date.now()
+  );
+  // Marking the file you are reading records where you already are. Without this the mark
+  // would sit at 0% until the next scroll event — quitting right after starring would lose
+  // the very position you starred it for.
+  if (
+    state.current &&
+    state.current.path === filePath &&
+    !state.bookPreview && // the preview is showing a book, not this file
+    api.marks.isMarked(state.marks, filePath)
+  ) {
+    const pos = measurePreviewPosition();
+    if (pos) {
+      state.marks = api.marks.setPosition(
+        state.marks,
+        filePath,
+        { scroll: pos.scrollY, ratio: pos.ratio, headingId: pos.activeSlug || '' },
+        Date.now()
+      );
+    }
+  }
+  saveMarks();
+  renderMarks();
+  syncStars();
+  updateMarkBtn();
+}
+
+// Rebuild the MARKED section. Hidden entirely when nothing is marked so it costs no space.
+function renderMarks() {
+  if (!els.marks) return;
+  const list = state.marks;
+  els.marks.classList.toggle('hidden', list.length === 0);
+  els.marksCount.textContent = list.length ? String(list.length) : '';
+  els.marksList.innerHTML = '';
+
+  for (const mark of list) {
+    const row = document.createElement('div');
+    row.className = 'mark-item';
+    row.dataset.path = mark.path;
+    row.title = mark.path;
+
+    const icon = span('icon icon-file');
+    icon.innerHTML = SVG_FILE;
+    const name = span('mark-name', mark.name);
+    const progress = span('mark-progress', api.marks.progressLabel(mark));
+    const remove = document.createElement('button');
+    remove.className = 'mark-remove';
+    remove.textContent = '×';
+    remove.title = 'Remove this mark';
+    remove.tabIndex = -1;
+
+    row.append(icon, name, progress, remove);
+
+    row.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || e.target === remove) return;
+      openFile(mark.path);
+    });
+    remove.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      toggleMarkFor(mark.path, mark.name);
+    });
+
+    els.marksList.appendChild(row);
+  }
+  highlightActive();
+}
+
+// Push mark state onto the stars already rendered in the tree, so toggling from the MARKED
+// list or the toolbar keeps the tree in sync without a full re-render.
+function syncStars() {
+  els.tree.querySelectorAll('.node-row[data-type="file"]').forEach((row) => {
+    const btn = row.querySelector('.mark-btn');
+    if (btn) setStarState(btn, api.marks.isMarked(state.marks, row.dataset.path));
+  });
+}
+
+// The toolbar star reflects (and toggles) the mark on the file that is currently open.
+function updateMarkBtn() {
+  if (!els.markBtn) return;
+  const path = state.current && state.current.path;
+  const marked = !!path && api.marks.isMarked(state.marks, path);
+  els.markBtn.disabled = !path;
+  els.markBtn.setAttribute('aria-pressed', marked ? 'true' : 'false');
+  els.markBtn.classList.toggle('marked', marked);
+  els.markBtn.title = marked ? 'Remove this mark' : 'Mark this file to resume reading later';
+}
+
+// Remember how far the user has read the open file — but only when it is marked, so an
+// ordinary file still opens at the top. Throttled: scrolling fires this constantly.
+let positionTimer = null;
+let positionPending = null;
+function recordReadingPosition(scroll, ratio, headingId) {
+  if (!state.current || state.bookPreview) return;
+  if (!api.marks.isMarked(state.marks, state.current.path)) return;
+  positionPending = { path: state.current.path, scroll: scroll, ratio: ratio, headingId: headingId || '' };
+  if (positionTimer) return;
+  positionTimer = setTimeout(() => {
+    positionTimer = null;
+    const p = positionPending;
+    positionPending = null;
+    if (!p) return;
+    state.marks = api.marks.setPosition(state.marks, p.path, p, Date.now());
+    saveMarks();
+    // Patch just the percentage label: a full renderMarks() on every scroll tick would
+    // rebuild the list under the user's cursor.
+    const mark = api.marks.find(state.marks, p.path);
+    const row = els.marksList && els.marksList.querySelector(`.mark-item[data-path="${CSS.escape(p.path)}"]`);
+    const label = row && row.querySelector('.mark-progress');
+    if (label) label.textContent = api.marks.progressLabel(mark);
+    else renderMarks();
+  }, 500);
+}
+
+// Apply the reading position stashed by openFile. The heading id is tried first because it
+// survives a font/size change; the pixel offset is the fallback when that heading is gone.
+function applyPendingRestore() {
+  const target = state.pendingRestore;
+  state.pendingRestore = null;
+  if (!target) return;
+  try {
+    const doc = els.preview.contentDocument;
+    const win = els.preview.contentWindow;
+    const heading = target.headingId && doc && doc.getElementById(target.headingId);
+    if (heading) heading.scrollIntoView({ block: 'start' });
+    else if (target.scroll && win) win.scrollTo(0, target.scroll);
+  } catch (_) {
+    /* iframe may be mid-reload */
+  }
 }
 
 // Expand any collapsed folders above the given file row and scroll it into view, so returning
@@ -375,6 +607,7 @@ function revealInTree(filePath) {
   }
   if (!row) return;
   let el = row.parentElement;
+  let expandedAny = false;
   while (el && el !== els.tree) {
     if (
       el.classList &&
@@ -385,8 +618,17 @@ function revealInTree(filePath) {
       const header = el.previousElementSibling; // the folder/project row that toggles this container
       const tw = header && header.querySelector('.twisty');
       if (tw && tw.textContent) tw.textContent = '▾';
+      // Drop it from the authoritative Set too, or the next re-render would close it again.
+      if (header && header.dataset && header.dataset.path) {
+        state.collapsed.delete(header.dataset.path);
+        expandedAny = true;
+      }
     }
     el = el.parentElement;
+  }
+  if (expandedAny) {
+    saveCollapsed();
+    updateCollapseAllBtn();
   }
   row.scrollIntoView({ block: 'nearest' }); // 'nearest' is a no-op when the row is already visible
 }
@@ -394,6 +636,7 @@ function revealInTree(filePath) {
 function highlightActive() {
   els.tree.querySelectorAll('.node-row.active').forEach((r) => r.classList.remove('active'));
   els.searchResults.querySelectorAll('.search-result.active').forEach((r) => r.classList.remove('active'));
+  els.marksList.querySelectorAll('.mark-item.active').forEach((r) => r.classList.remove('active'));
   if (!state.current) return;
   let sel = null;
   try {
@@ -405,6 +648,7 @@ function highlightActive() {
   // for the same file path, and all of them should reflect the active state.
   els.tree.querySelectorAll('.node-row' + sel).forEach((r) => r.classList.add('active'));
   els.searchResults.querySelectorAll('.search-result' + sel).forEach((r) => r.classList.add('active'));
+  els.marksList.querySelectorAll('.mark-item' + sel).forEach((r) => r.classList.add('active'));
 }
 
 // ---------- File search ----------
@@ -874,6 +1118,13 @@ function removeProject(root) {
     els.fileName.title = '';
     updatePreview();
   }
+  // Forget this project's collapsed folders and marked files, or both stores would grow
+  // with paths that no longer resolve.
+  state.collapsed = new Set(api.treeState.pruneCollapsed(Array.from(state.collapsed), root));
+  saveCollapsed();
+  state.marks = api.marks.pruneByRoot(state.marks, root);
+  saveMarks();
+  renderMarks();
   rerenderProjectsPreserving();
   refreshFileIndex();
 }
@@ -932,9 +1183,14 @@ async function openFile(filePath) {
     state.current = { path: filePath, name: file.name, baseDir: file.baseDir, content: file.content };
     els.fileName.textContent = file.name;
     els.fileName.title = filePath;
+    // A marked file resumes where reading stopped; anything else opens at the top.
+    // Applied by onPreviewLoad once the new srcdoc has rendered.
+    const mark = api.marks.find(state.marks, filePath);
+    state.pendingRestore = mark && (mark.headingId || mark.scroll) ? { headingId: mark.headingId, scroll: mark.scroll } : null;
     rerenderCurrent();
     updatePreview();
     highlightActive();
+    updateMarkBtn();
   } catch (err) {
     toast('Could not open file: ' + (err && err.message ? err.message : err));
   }
@@ -1033,20 +1289,20 @@ function scrollPreviewToSlug(slug) {
   }
 }
 
-// Update the active-heading highlight and reading-progress bar from the iframe's current
-// scroll position. Runs on every (throttled) scroll event inside the preview.
-function updateDocNavActive() {
+// Where the reader currently is in the preview: { scrollY, ratio, activeSlug }, or null when
+// the iframe is not readable. Shared by the outline/progress UI and by the stored reading
+// position of a marked file, so both always agree on "here".
+function measurePreviewPosition() {
   try {
     const win = els.preview.contentWindow;
     const doc = els.preview.contentDocument;
-    if (!win || !doc) return;
+    if (!win || !doc) return null;
 
     const scrollY = win.scrollY || 0;
     const scrollH = doc.documentElement.scrollHeight || 0;
     const clientH = doc.documentElement.clientHeight || 0;
     const max = scrollH - clientH;
-    const pct = max > 0 ? Math.min(100, Math.max(0, (scrollY / max) * 100)) : 0;
-    els.readingProgressBar.style.width = pct + '%';
+    const ratio = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0;
 
     // Active heading = the last heading (in document order) whose top edge is at or
     // above a small threshold from the viewport top (meaning it has scrolled into view).
@@ -1059,18 +1315,30 @@ function updateDocNavActive() {
       if (!el) continue;
       if (el.getBoundingClientRect().top <= THRESHOLD) activeSlug = h.id;
     }
-
-    // Apply/remove .active on matching .doc-nav-item rows; scroll the active one into view.
-    let activeItem = null;
-    els.docNavList.querySelectorAll('.doc-nav-item').forEach((item) => {
-      const isActive = item.dataset.slug === activeSlug;
-      item.classList.toggle('active', isActive);
-      if (isActive) activeItem = item;
-    });
-    if (activeItem) activeItem.scrollIntoView({ block: 'nearest' });
+    return { scrollY: scrollY, ratio: ratio, activeSlug: activeSlug };
   } catch (_) {
-    /* iframe may be mid-reload or cross-origin */
+    return null; // iframe may be mid-reload or cross-origin
   }
+}
+
+// Update the active-heading highlight and reading-progress bar from the iframe's current
+// scroll position. Runs on every (throttled) scroll event inside the preview.
+function updateDocNavActive() {
+  const pos = measurePreviewPosition();
+  if (!pos) return;
+  els.readingProgressBar.style.width = pos.ratio * 100 + '%';
+
+  // Apply/remove .active on matching .doc-nav-item rows; scroll the active one into view.
+  let activeItem = null;
+  els.docNavList.querySelectorAll('.doc-nav-item').forEach((item) => {
+    const isActive = item.dataset.slug === pos.activeSlug;
+    item.classList.toggle('active', isActive);
+    if (isActive) activeItem = item;
+  });
+  if (activeItem) activeItem.scrollIntoView({ block: 'nearest' });
+
+  // The same measurement feeds the mark's stored reading position (no-op unless marked).
+  recordReadingPosition(pos.scrollY, pos.ratio, pos.activeSlug);
 }
 
 // Attached ONCE (in init) to the preview iframe's load event. Every time the srcdoc
@@ -1090,6 +1358,9 @@ function onPreviewLoad() {
         updateDocNavActive();
       });
     }, { passive: true });
+    // Resume a marked file before measuring, so the outline and progress bar reflect the
+    // restored position rather than the top of the document.
+    applyPendingRestore();
     // Seed the initial state once the document is loaded.
     updateDocNavActive();
   } catch (_) {
@@ -1129,6 +1400,21 @@ function init() {
   els.openBtn.addEventListener('click', addProject);
   els.addProjectBtn.addEventListener('click', addProject);
   els.exportBtn.addEventListener('click', exportPdf);
+
+  // --- Collapse all / marked files ---
+  // mousedown, like every other sidebar control: a click would be swallowed while the
+  // preview iframe holds focus.
+  els.collapseAllBtn.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    toggleCollapseAll();
+  });
+  els.markBtn.addEventListener('mousedown', (e) => {
+    if (e.button !== 0 || !state.current) return;
+    toggleMarkFor(state.current.path, state.current.name);
+  });
+  renderMarks();
+  updateMarkBtn();
+  updateCollapseAllBtn();
 
   for (const id of ['theme', 'font', 'fontSize', 'lineHeight', 'paper', 'margin', 'showToc', 'showCover', 'showPageNumbers']) {
     els[id].addEventListener('change', onOptChange);
@@ -1189,6 +1475,7 @@ function init() {
       els.fileName.title = '';
       updatePreview();
       highlightActive();
+      updateMarkBtn();
       toast('The open file was removed.');
     }
   });

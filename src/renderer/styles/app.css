@@ -433,6 +433,165 @@ button:disabled {
   display: none;
 }
 
+/* ---------- Collapse-all toggle ---------- */
+.sidebar-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+/* The icon-btn base is sized for a text glyph; these two hold an SVG. */
+#collapseAllBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+#collapseAllBtn[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ---------- Marked files ---------- */
+/* Starred documents with a stored reading position, pinned above the tree. */
+.marks {
+  flex: 0 0 auto;
+  max-height: 34vh;
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 4px;
+}
+.marks.hidden {
+  display: none;
+}
+.marks-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.marks-count {
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.marks-list {
+  overflow: auto;
+}
+.mark-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  margin: 0 6px;
+  border-radius: 5px;
+  cursor: default;
+  white-space: nowrap;
+  user-select: none;
+}
+.mark-item:hover {
+  background: var(--hover);
+}
+.mark-item.active {
+  background: var(--accent);
+  color: #fff;
+}
+.mark-item.active .icon svg,
+.mark-item.active .mark-progress {
+  color: #fff;
+}
+.mark-item .icon {
+  display: inline-flex;
+  align-items: center;
+  width: 16px;
+  flex: 0 0 auto;
+}
+.mark-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1 1 auto;
+}
+/* How far this file has been read. Tabular digits keep the column from jittering as the
+   percentage updates while scrolling. */
+.mark-progress {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.mark-remove {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  padding: 0 4px;
+  border-radius: 4px;
+  opacity: 0;
+  cursor: default;
+}
+.mark-item:hover .mark-remove {
+  opacity: 0.8;
+}
+.mark-remove:hover {
+  opacity: 1;
+  background: rgba(0, 0, 0, 0.08);
+  color: var(--text);
+}
+
+/* The star on a file row: out of the way until you hover the row, and always visible once
+   the file is marked. */
+.mark-btn {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1;
+  padding: 0 3px;
+  border-radius: 4px;
+  opacity: 0;
+  cursor: default;
+}
+.node-row:hover .mark-btn {
+  opacity: 0.75;
+}
+.mark-btn.marked,
+.node-row:hover .mark-btn.marked {
+  opacity: 1;
+  color: #e0a80d;
+}
+.node-row.active .mark-btn.marked {
+  color: #ffd75e;
+}
+.mark-btn:hover {
+  opacity: 1;
+  color: #e0a80d;
+}
+
+/* Toolbar star: marks the file that is open. */
+#markBtn.star-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+  padding: 4px 6px;
+}
+#markBtn.star-btn:hover:not(:disabled) {
+  color: #e0a80d;
+}
+#markBtn.star-btn.marked {
+  color: #e0a80d;
+}
+#markBtn.star-btn:disabled {
+  opacity: 0.35;
+}
+
 /* ---------- Content ---------- */
 .content {
   flex: 1 1 auto;

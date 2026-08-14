@@ -19,6 +19,7 @@
         <button id="openBtn">Add Project…</button>
         <span class="spacer"></span>
         <span class="file-name" id="fileName"></span>
+        <button id="markBtn" class="star-btn" title="Mark this file to resume reading later" aria-pressed="false" aria-label="Mark this file">★</button>
         <button id="aiBtn" title="Open AI Context Pack">AI Pack</button>
         <button id="outlineBtn" title="Toggle outline" aria-pressed="true">Outline</button>
         <button id="bookBtn" title="Export Documentation Book">Book</button>
@@ -29,7 +30,10 @@
         <aside class="sidebar">
           <div class="sidebar-header">
             <span>PROJECTS</span>
-            <button id="addProjectBtn" class="icon-btn" title="Add a project folder">+</button>
+            <span class="sidebar-header-actions">
+              <button id="collapseAllBtn" class="icon-btn" title="Collapse all folders" aria-pressed="false" aria-label="Collapse all folders"></button>
+              <button id="addProjectBtn" class="icon-btn" title="Add a project folder">+</button>
+            </span>
           </div>
           <div class="sidebar-search">
             <svg class="search-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
@@ -55,6 +59,12 @@
             />
             <button id="searchClear" class="search-clear hidden" title="Clear search" aria-label="Clear search" tabindex="-1">×</button>
             <div class="search-mode-toggle"><button id="searchModeFile" class="mode-btn active" type="button" aria-pressed="true">Files</button><button id="searchModeContent" class="mode-btn" type="button" aria-pressed="false">Content</button></div>
+          </div>
+          <!-- Marked files: starred documents with the reading position stored for each,
+               pinned above the tree. Hidden entirely while nothing is marked. -->
+          <div class="marks hidden" id="marks">
+            <div class="marks-head"><span>MARKED</span><span class="marks-count" id="marksCount"></span></div>
+            <div class="marks-list" id="marksList"></div>
           </div>
           <div class="tree" id="tree">
             <div class="tree-empty">Add a project folder to browse its Markdown files.</div>

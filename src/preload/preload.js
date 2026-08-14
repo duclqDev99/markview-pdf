@@ -11,6 +11,11 @@ const { buildDocumentHtml } = require('../shared/buildDocument');
 const { THEMES, FONTS, MARGINS, PAPERS, DEFAULTS } = require('../shared/options');
 // AI provider list exposed so the renderer can build pickers; request/key logic stays in main.
 const { PROVIDERS } = require('../shared/aiProviders');
+// Sidebar state rules (collapsed folders, marked files). Pure functions, so they run here
+// rather than round-tripping to main. Sets never cross contextBridge — arrays do — so the
+// Set-based treeState API is adapted to arrays at this boundary.
+const treeState = require('../shared/treeState');
+const marks = require('../shared/marks');
 
 contextBridge.exposeInMainWorld('api', {
   // --- project / files (round-trip to main) ---
@@ -25,6 +30,25 @@ contextBridge.exposeInMainWorld('api', {
   // --- local rendering (runs in preload, no IPC) ---
   render: (markdown, baseDir) => render(markdown, baseDir),
   buildPreview: (contentHtml, opts, meta) => buildDocumentHtml(contentHtml, opts, meta),
+
+  // --- sidebar state rules (pure, run in preload; arrays in, arrays out) ---
+  treeState: {
+    collapsiblePaths: (projects) => Array.from(treeState.collectCollapsiblePaths(projects)),
+    isAllCollapsed: (projects, collapsed) => treeState.isAllCollapsed(projects, new Set(collapsed)),
+    pruneCollapsed: (collapsed, root) => Array.from(treeState.pruneCollapsed(new Set(collapsed), root)),
+    parseCollapsed: (raw) => Array.from(treeState.parseCollapsed(raw)),
+    serializeCollapsed: (collapsed) => treeState.serializeCollapsed(collapsed),
+  },
+  marks: {
+    parse: (raw) => marks.parseMarks(raw),
+    serialize: (list) => marks.serializeMarks(list),
+    find: (list, filePath) => marks.findMark(list, filePath),
+    isMarked: (list, filePath) => marks.isMarked(list, filePath),
+    toggle: (list, entry, now) => marks.toggleMark(list, entry, now),
+    setPosition: (list, filePath, position, now) => marks.setPosition(list, filePath, position, now),
+    pruneByRoot: (list, root) => marks.pruneByRoot(list, root),
+    progressLabel: (mark) => marks.progressLabel(mark),
+  },
 
   // --- styling option metadata for building the UI controls ---
   options: {
