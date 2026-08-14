@@ -70,6 +70,14 @@ that flag, and the installer also strips it (`xattr -dr com.apple.quarantine`), 
 - **Document Navigator** — a right-hand **Outline** panel (toggle in the toolbar) showing the open
   document's heading tree; click to scroll, the active heading follows your scroll, and a
   reading-progress bar shows how far down you are.
+- **Collapse all** — one toggle in the sidebar header closes every project and folder (and reopens
+  them all on a second press), so a large tree can be folded down to a list of project names. The
+  expand state is remembered across relaunches.
+- **Marked files** — star a file (row hover, or the ★ next to the file name in the toolbar) to pin
+  it to a **MARKED** section above the tree together with **how far you have read it**. Reopening a
+  marked file resumes where you stopped instead of at the top; unmarked files still open at the top.
+  The position is stored as the nearest heading plus a pixel offset and restored by heading first,
+  so it survives a font or paper-size change.
 - **PDF bookmarks** — exported PDFs get a real clickable outline/bookmark tree built from the
   document headings (hand-rolled with `pdf-lib`, since Chromium's `generateDocumentOutline` is
   broken on Electron 33/macOS).

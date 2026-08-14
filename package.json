@@ -1,6 +1,6 @@
 {
   "name": "markview-pdf",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "macOS app to open a project, view Markdown (.md) files rendered like a PDF, and export them to PDF.",
   "main": "src/main/main.js",
   "author": "",
